@@ -1,6 +1,6 @@
 // Globalized variables and the loop bounds that the parallel data-sharing
-// wrapper reads from the shared variable list live in shared memory. They
-// should be accessed through pointers in the default address space: generic
+// wrapper reads from the shared variable list live in shared memory. They are
+// accessed through pointers in the default address space: generic
 // (addrspace(4)) on SPIR-V, where addrspace(0) is Function (private) storage,
 // and addrspace(0) on NVPTX and AMDGPU (AS0).
 
@@ -20,11 +20,8 @@
 
 // CHECK-LABEL: define {{.*}}spir_kernel void @__omp_offloading_{{.*}}_globalized_local_l{{[0-9]+}}(
 // CHECK:         [[X:%.*]] = call {{.*}}ptr addrspace(4) @__kmpc_alloc_shared(i64 4)
-// EXPECTED-NOT:  addrspacecast ptr addrspace(4) [[X]] to ptr
-// EXPECTED:      store i32 0, ptr addrspace(4) [[X]], align 4
-// CHECK:         [[XP:%.*]] = addrspacecast ptr addrspace(4) [[X]] to ptr
-// CHECK:         store i32 0, ptr [[XP]], align 4
-// FIXME: x is accessed through a private (addrspace(0)) pointer.
+// CHECK-NOT:     addrspacecast ptr addrspace(4) [[X]] to ptr
+// CHECK:         store i32 0, ptr addrspace(4) [[X]], align 4
 
 // AS0-LABEL: define {{.*}}void @__omp_offloading_{{.*}}_globalized_local_l{{[0-9]+}}(
 // AS0:         [[X:%.*]] = call align 8 ptr @__kmpc_alloc_shared(i64 4)
@@ -44,14 +41,9 @@ int globalized_local(void) {
 // CHECK-LABEL: define internal spir_func void @__omp_offloading_{{.*}}_loop_bounds_l{{[0-9]+}}_omp_outlined_omp_outlined_wrapper(
 // CHECK:         [[LIST:%.*]] = load ptr addrspace(4), ptr addrspace(4) %global_args.ascast
 // CHECK-NEXT:    [[LBP:%.*]] = getelementptr inbounds ptr addrspace(4), ptr addrspace(4) [[LIST]], i64 0
-// EXPECTED-NEXT: [[LB:%.*]] = load i64, ptr addrspace(4) [[LBP]]
-// CHECK-NEXT:    [[LBPP:%.*]] = addrspacecast ptr addrspace(4) [[LBP]] to ptr
-// CHECK-NEXT:    [[LB:%.*]] = load i64, ptr [[LBPP]]
+// CHECK-NEXT:    [[LB:%.*]] = load i64, ptr addrspace(4) [[LBP]]
 // CHECK-NEXT:    [[UBP:%.*]] = getelementptr inbounds ptr addrspace(4), ptr addrspace(4) [[LIST]], i64 1
-// EXPECTED-NEXT: [[UB:%.*]] = load i64, ptr addrspace(4) [[UBP]]
-// CHECK-NEXT:    [[UBPP:%.*]] = addrspacecast ptr addrspace(4) [[UBP]] to ptr
-// CHECK-NEXT:    [[UB:%.*]] = load i64, ptr [[UBPP]]
-// FIXME: The bounds are loaded through private (addrspace(0)) pointers.
+// CHECK-NEXT:    [[UB:%.*]] = load i64, ptr addrspace(4) [[UBP]]
 // CHECK:         call spir_func {{.*}}_loop_bounds_l{{[0-9]+}}_omp_outlined_omp_outlined(ptr addrspace(4) {{.*}}, ptr addrspace(4) {{.*}}, i64 [[LB]], i64 [[UB]],
 
 // AS0-LABEL: define internal void @__omp_offloading_{{.*}}_loop_bounds_l{{[0-9]+}}_omp_outlined_omp_outlined_wrapper(
