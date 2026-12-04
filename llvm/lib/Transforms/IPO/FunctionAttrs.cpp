@@ -350,56 +350,25 @@ static FunctionSummary *calculatePrevailingSummary(
   ///      future this can be revisited.
   ///   5. Otherwise, go conservative.
 
-  FunctionSummary *Local = nullptr;
-  FunctionSummary *Prevailing = nullptr;
-
   for (const auto &GVS : VI.getSummaryList()) {
     if (!GVS->isLive())
       continue;
-
-    FunctionSummary *FS = dyn_cast<FunctionSummary>(GVS->getBaseObject());
-    // Virtual and Unknown (e.g. indirect) calls require going conservative
-    if (!FS || FS->fflags().HasUnknownCall)
-      return nullptr;
-
-    const auto &Linkage = GVS->linkage();
-    if (GlobalValue::isLocalLinkage(Linkage)) {
-      if (Local) {
-        LLVM_DEBUG(
-            dbgs()
-            << "ThinLTO FunctionAttrs: Multiple Local Linkage, bailing on "
-               "function "
-            << VI.name() << " from " << FS->modulePath() << ". Previous module "
-            << Local->modulePath() << "\n");
-        return nullptr;
-      }
-      Local = FS;
-    } else if (GlobalValue::isExternalLinkage(Linkage)) {
-      assert(IsPrevailing(VI.getGUID(), GVS.get()) || GVS->wasPromoted());
-      Prevailing = FS;
-      break;
-    } else if (GlobalValue::isWeakODRLinkage(Linkage) ||
-               GlobalValue::isLinkOnceODRLinkage(Linkage) ||
-               GlobalValue::isWeakAnyLinkage(Linkage) ||
-               GlobalValue::isLinkOnceAnyLinkage(Linkage)) {
-      if (IsPrevailing(VI.getGUID(), GVS.get())) {
-        Prevailing = FS;
-        break;
-      }
-    } else if (GlobalValue::isAvailableExternallyLinkage(Linkage)) {
-      // TODO: Handle these cases if they become meaningful
+    auto *AS = dyn_cast<AliasSummary>(GVS.get());
+    if (AS && !AS->hasAliasee())
       continue;
-    }
+    auto *FS = dyn_cast<FunctionSummary>(GVS->getBaseObject());
+    // Calls to unknown functions (e.g. indirect or virtual calls) require going
+    // conservative. The inferred flags are written to every copy of the
+    // function, not only the prevailing one, so this applies to all of them.
+    if (FS && FS->fflags().HasUnknownCall)
+      return CachedPrevailingSummary[VI] = nullptr;
   }
+
+  FunctionSummary *Prevailing = findPrevailingFunctionSummary(
+      VI, IsPrevailing, /*CallerModule=*/StringRef());
 
   auto &CPS = CachedPrevailingSummary[VI];
-  if (Local) {
-    assert(!Prevailing);
-    CPS = Local;
-  } else if (Prevailing) {
-    assert(!Local);
-    CPS = Prevailing;
-  }
+  CPS = Prevailing;
 
   return CPS;
 }
